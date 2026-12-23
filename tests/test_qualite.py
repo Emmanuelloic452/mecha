@@ -1,65 +1,45 @@
-"""Tests sur la qualite des donnees (plan de test, U-01 a U-04)."""
+"""
+Tests sur la qualite des donnees (plan de test, U-01 a U-04).
+
+Ils portent sur le vrai code du pipeline et sur sa vraie sortie. U-03, la
+coherence des temperatures, est verifiee par le schema (tests/test_schema.py).
+"""
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
+from mecha.features import CAPTEURS
+from mecha.nettoyage import imputer
+from mecha.schema import SCHEMA_SILVER
 
-def _nettoyer(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Rejoue le nettoyage bronze -> silver : doublons puis imputation.
-
-    La mediane est prise par groupe usine x gamme, puis globalement pour les
-    groupes ou toutes les valeurs manquent. Sans ce repli, un site qui
-    demarre ou une gamme rare ressort avec des trous.
-    """
-    df = df.drop_duplicates()
-    numeriques = df.select_dtypes(include=[np.number]).columns
-    impute = {}
-    for c in numeriques:
-        par_groupe = df.groupby(["usine", "Type"])[c].transform("median")
-        impute[c] = df[c].fillna(par_groupe).fillna(df[c].median())
-    return df.assign(**impute)
+COUPLE = "Torque [Nm]"
 
 
-def test_u01_suppression_doublons(echantillon):
-    avec_doublon = pd.concat([echantillon, echantillon.head(2)], ignore_index=True)
-    assert _nettoyer(avec_doublon).duplicated().sum() == 0
+@pytest.fixture
+def pieces() -> pd.DataFrame:
+    """Trois pieces M et une L a Lyon, dont une M sans mesure de couple."""
+    return pd.DataFrame({
+        "usine": ["FR-01"] * 4,
+        "Type": ["M", "M", "M", "L"],
+        COUPLE: [40.0, 50.0, np.nan, 90.0],
+    })
 
 
-def test_u02_imputation_mediane_par_groupe(echantillon):
-    troue = echantillon.copy()
-    troue.loc[0, "Torque [Nm]"] = np.nan
-    nettoye = _nettoyer(troue)
-    assert nettoye["Torque [Nm]"].isna().sum() == 0
+def test_u02_mediane_de_la_meme_usine_et_gamme(pieces):
+    """45 est la mediane des M. Celle de toutes les pieces serait 50."""
+    assert imputer(pieces, [COUPLE]).loc[2, COUPLE] == 45.0
 
 
-def test_u02bis_repli_mediane_globale(echantillon):
-    """
-    Groupe sans aucune valeur : l'imputation retombe sur la mediane globale.
-
-    FR-01 / M ne compte qu'une ligne dans l'echantillon. En la vidant, la
-    mediane de groupe n'existe pas, et seul le repli evite de laisser un trou.
-    """
-    troue = echantillon.copy()
-    troue.loc[0, "Torque [Nm]"] = np.nan
-    nettoye = _nettoyer(troue)
-    assert nettoye.loc[0, "Torque [Nm]"] == troue["Torque [Nm]"].median()
+def test_u02bis_repli_quand_le_groupe_est_vide(pieces):
+    """Une seule piece H, sans mesure : on prend la mediane de tout le jeu."""
+    pieces.loc[2, "Type"] = "H"
+    assert imputer(pieces, [COUPLE]).loc[2, COUPLE] == 50.0
 
 
-def test_u04_completude_post_nettoyage(echantillon):
-    troue = echantillon.copy()
-    troue.loc[1, "Tool wear [min]"] = np.nan
-    troue.loc[2, "Air temperature [K]"] = np.nan
-    nettoye = _nettoyer(troue)
-    completude = 1 - nettoye.isna().sum().sum() / nettoye.size
-    assert completude == 1.0
-
-
-def test_u03_coherence_des_temperatures(echantillon):
-    """La temperature process est toujours au-dessus de la temperature air."""
-    assert (echantillon["Process temperature [K]"] > echantillon["Air temperature [K]"]).all()
+def test_mesures_presentes_inchangees(pieces):
+    assert imputer(pieces, [COUPLE])[COUPLE].drop(2).tolist() == [40.0, 50.0, 90.0]
 
 
 SILVER = Path(__file__).resolve().parents[1] / "data" / "silver"
@@ -67,11 +47,10 @@ SILVER = Path(__file__).resolve().parents[1] / "data" / "silver"
 
 @pytest.mark.skipif(not list(SILVER.glob("*.parquet")),
                     reason="silver absent : lancer python scripts/pipeline.py")
-def test_une_piece_une_ligne_dans_le_silver():
-    """
-    Une piece en double peut tomber a la fois dans l'entrainement et le test.
-    Ici on verifie la vraie sortie du pipeline, pas une copie du nettoyage.
-    """
+def test_u01_u04_silver_sans_doublon_ni_trou():
+    """Une piece en double peut tomber a la fois dans l'entrainement et le test."""
     silver = pd.concat([pd.read_parquet(f) for f in SILVER.glob("*.parquet")])
     assert len(silver) == 10_000
     assert silver["UDI"].is_unique
+    assert silver[CAPTEURS].notna().all().all()
+    SCHEMA_SILVER.validate(silver)

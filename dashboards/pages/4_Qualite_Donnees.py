@@ -118,7 +118,7 @@ st.markdown(
 3. Normalisation `Type` (strip + upper) supprime les variantes d'encodage
 4. Dedoublonnage sur la cle metier `(UDI, timestamp)`
 5. Clipping IQR (k=3) sur les outliers extremes
-6. Imputation mediane des valeurs manquantes (robuste aux outliers)
+6. Imputation par la mediane de la meme usine et de la meme gamme (robuste aux outliers)
 7. Re-typage strict post-correction (int, float)
 8. Correction des labels contradictoires (`Machine failure = 1` sans sous-type)
 9. Controle final Pandera (`mecha/schema.py`) : une valeur impossible arrete le pipeline
