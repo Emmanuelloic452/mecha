@@ -46,7 +46,8 @@ Les autres commandes sont dans le `Makefile`.
 
 **La chaîne de données** suit une architecture en médaille. Le bronze garde la
 donnée brute telle qu'elle arrive, pour pouvoir rejouer le pipeline sans
-retourner à la source. Le silver est nettoyé et validé par schéma. Le gold est
+retourner à la source. Le silver est nettoyé puis validé par un schéma Pandera
+(`mecha/schema.py`) : une seule valeur impossible arrête le pipeline. Le gold est
 agrégé en modèle en étoile sous DuckDB, avec les KPI précalculés que le
 dashboard consomme.
 
@@ -74,9 +75,9 @@ Mesurés sur un jeu de test de 2 000 pièces, dont 66 pannes, par le notebook 07
 
 | Modèle | PR-AUC | Précision | Rappel |
 |---|---|---|---|
-| Régression logistique | 0,425 | 0,158 | 0,818 |
-| Random Forest | 0,769 | 0,878 | 0,652 |
-| **XGBoost (retenu)** | **0,790** | 0,727 | 0,727 |
+| Régression logistique | 0,425 | 0,160 | 0,818 |
+| Random Forest | 0,773 | 0,860 | 0,652 |
+| **XGBoost (retenu)** | **0,776** | 0,696 | 0,727 |
 
 66 pannes, c'est peu : le score dépend beaucoup des pièces tirées pour le test.
 
@@ -89,7 +90,7 @@ déplacer le score : c'est une mesure plus propre, pas un meilleur modèle.
 ## Organisation
 
 ```
-mecha/            noyau métier : features, moteurs d'alertes
+mecha/            noyau métier : features, moteurs d'alertes, contrôle du silver
 api/              service de scoring FastAPI
 dashboards/       les cinq pages Streamlit, une par persona
 notebooks/        le fil du raisonnement, de l'exploration aux alertes
@@ -126,7 +127,7 @@ dépôt se reconstruit en une commande.
 pytest -v
 ```
 
-31 tests : préparation des données, construction des features, nettoyage, moteurs
+39 tests : préparation et contrôle des données, features, nettoyage, moteurs
 d'alertes et contrat de l'API. La CI GitHub Actions enchaîne lint, entraînement, tests et
 build de l'image à chaque push.
 

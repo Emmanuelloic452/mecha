@@ -114,12 +114,13 @@ st.markdown(
 ### Regles de nettoyage appliquees (notebook 03)
 
 1. Valeurs texte dans colonnes numeriques (`"N/A"`, `"null"`, `"-"`) converties en NaN
-2. Valeurs sentinelles (-1, 999.9, 99999) converties en NaN
+2. Valeurs sentinelles (-1, 999.9, 99999, couple a 0) converties en NaN
 3. Normalisation `Type` (strip + upper) supprime les variantes d'encodage
 4. Dedoublonnage sur la cle metier `(UDI, timestamp)`
 5. Clipping IQR (k=3) sur les outliers extremes
 6. Imputation mediane des valeurs manquantes (robuste aux outliers)
 7. Re-typage strict post-correction (int, float)
 8. Correction des labels contradictoires (`Machine failure = 1` sans sous-type)
+9. Controle final Pandera (`mecha/schema.py`) : une valeur impossible arrete le pipeline
 """
 )
