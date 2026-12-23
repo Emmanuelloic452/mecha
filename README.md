@@ -1,4 +1,4 @@
-# MECHA — maintenance prédictive et pilotage industriel
+# MECHA : Maintenance prédictive et pilotage industriel
 
 MECHA est un groupe industriel qui usine des pièces mécaniques de précision sur
 machines CNC, réparties entre la France et l'Espagne. Chaque site a son propre
