@@ -189,7 +189,7 @@ st.markdown(
 
 **Choix methodologiques :**
 
-1. PR-AUC comme metrique principale : la classe "Panne" est rare (environ 3.4 %),
+1. PR-AUC comme metrique principale : la classe "Panne" est rare (environ 3.3 %),
    la ROC-AUC surestimerait la performance. La Precision-Recall AUC est plus fiable
    sur les donnees desequilibrees.
 
