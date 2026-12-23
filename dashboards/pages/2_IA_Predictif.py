@@ -2,6 +2,7 @@
 Page IA Predictif - test du modele ML en direct.
 """
 import json
+import sys
 from pathlib import Path
 
 import joblib
@@ -14,6 +15,9 @@ import theme
 theme.appliquer("IA predictif")
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(PROJECT_ROOT))
+from mecha.features import aligner, preparer  # noqa: E402
+
 MODEL_PATH = PROJECT_ROOT / "data" / "gold" / "best_model.joblib"
 INFO_PATH = PROJECT_ROOT / "data" / "gold" / "best_model_info.json"
 
@@ -77,49 +81,17 @@ with c3:
 
 
 def build_feature_row(air_temp, proc_temp, rpm, torque, wear, type_, usine):
-    """Construit une ligne conforme au modele (memes colonnes et ordre)."""
-    row = {
-        "Air_temperature_K": air_temp,
-        "Process_temperature_K": proc_temp,
-        "Rotational_speed_rpm": rpm,
-        "Torque_Nm": torque,
-        "Tool_wear_min": wear,
-    }
-
-    omega = rpm * 2 * 3.14159265 / 60
-    row["delta_temp"] = proc_temp - air_temp
-    row["puissance_w"] = torque * omega
-    row["ratio_torque_rpm"] = torque / rpm if rpm else 0
-    row["torque_x_wear"] = torque * wear
-    row["temp_x_rpm"] = proc_temp * rpm
-    row["energy_per_piece_wh"] = torque * omega * 60 / 3600
-
-    # OneHot Type
-    for t in ["L", "M", "H"]:
-        row[f"type_{t}"] = 1 if type_ == t else 0
-
-    # OneHot usine
-    for u in ["FR-01", "ES-01"]:
-        row[f"usine_{u}"] = 1 if usine == u else 0
-
-    # OneHot wear bin
-    if wear < 50:
-        wear_bin = "neuf"
-    elif wear < 150:
-        wear_bin = "use"
-    else:
-        wear_bin = "critique"
-    for w in ["neuf", "use", "critique"]:
-        row[f"wear_{w}"] = 1 if wear_bin == w else 0
-
-    df = pd.DataFrame([row])
-
-    # Alignement avec les colonnes du modele
-    for col in FEATURE_ORDER:
-        if col not in df.columns:
-            df[col] = 0
-    df = df[FEATURE_ORDER]
-    return df
+    """Prepare la piece avec les memes fonctions que l'entrainement et l'API."""
+    piece = pd.DataFrame([{
+        "Type": type_,
+        "usine": usine,
+        "Air temperature [K]": air_temp,
+        "Process temperature [K]": proc_temp,
+        "Rotational speed [rpm]": rpm,
+        "Torque [Nm]": torque,
+        "Tool wear [min]": wear,
+    }])
+    return aligner(preparer(piece), FEATURE_ORDER)
 
 
 if st.button("Predire", type="primary", width="stretch"):
