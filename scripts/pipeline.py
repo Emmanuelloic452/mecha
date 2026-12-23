@@ -42,6 +42,8 @@ ARTEFACTS = [
     "data/gold/features.parquet",
     "data/gold/best_model.joblib",
     "data/gold/best_model_info.json",
+    "data/gold/risques.parquet",
+    "data/gold/alerts.parquet",
 ]
 
 

@@ -79,7 +79,12 @@ Mesurés sur un jeu de test de 2 000 pièces, dont 66 pannes, par le notebook 07
 | Random Forest | 0,762 | 0,815 | 0,667 |
 | **XGBoost (retenu)** | **0,786** | 0,719 | 0,697 |
 
-66 pannes, c'est peu : le score dépend beaucoup des pièces tirées pour le test.
+66 pannes, c'est peu : le score dépend beaucoup des pièces tirées pour le test. En
+validation croisée sur les 10 000 pièces, la PR-AUC de XGBoost est de **0,792** en
+moyenne, et va de 0,65 à 0,89 selon le pli.
+
+Côté atelier, 76 % des alertes critiques du modèle sont justes, et elles signalent
+74 % des pannes. Chaque pièce y est notée par un modèle qui ne l'a jamais vue.
 
 Le rapport de soutenance annonçait une PR-AUC de 0,705. Il restait alors 70
 pièces en double. Les retirer change le tirage du jeu de test, ce qui suffit à

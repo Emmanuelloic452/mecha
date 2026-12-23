@@ -154,6 +154,7 @@ st.markdown(
 **Metriques cles (test set) :**
 
 - PR-AUC : {info['metrics']['pr_auc']:.3f}
+- PR-AUC en validation croisee (5 plis) : {info['validation_croisee']['pr_auc_moyenne']:.3f}
 - ROC-AUC : {info['metrics']['roc_auc']:.3f}
 - F1 : {info['metrics']['f1']:.3f}
 - Precision : {info['metrics']['precision']:.3f}
