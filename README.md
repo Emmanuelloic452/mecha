@@ -16,9 +16,11 @@ Périmètre : les usines FR-01 (Lyon) et ES-01 (Barcelone), 10 000 pièces.
 
 ## Démarrer
 
+Avec Python 3.12 :
+
 ```bash
 pip install -r requirements.txt
-python scripts/pipeline.py          # ~30 s : reconstruit tout
+python scripts/pipeline.py          # ~1 min : reconstruit tout
 streamlit run dashboards/Vue_Groupe.py
 ```
 
@@ -36,7 +38,7 @@ Ou les trois services d'un coup :
 docker compose -f docker/docker-compose.yml up --build
 ```
 
-`make` seul liste les autres commandes.
+Les autres commandes sont dans le `Makefile`.
 
 ---
 
@@ -49,7 +51,7 @@ agrégé en modèle en étoile sous DuckDB, avec les KPI précalculés que le
 dashboard consomme.
 
 **Le modèle** est une classification binaire sur un problème très déséquilibré :
-3,4 % de pannes. Un modèle qui ne prédit jamais rien atteindrait 96,6 %
+3,3 % de pannes. Un modèle qui ne prédit jamais rien atteindrait 96,7 %
 d'exactitude tout en étant parfaitement inutile, donc la métrique retenue est la
 PR-AUC et non l'exactitude. Trois familles comparées, de la régression
 logistique au gradient boosting, avec suivi MLflow de chaque run.
@@ -66,6 +68,24 @@ probabilité et une priorité. Sans ça, le modèle reste dans un notebook.
 
 ---
 
+## Résultats
+
+Mesurés sur un jeu de test de 2 000 pièces, dont 66 pannes, par le notebook 07 :
+
+| Modèle | PR-AUC | Précision | Rappel |
+|---|---|---|---|
+| Régression logistique | 0,425 | 0,158 | 0,818 |
+| Random Forest | 0,769 | 0,878 | 0,652 |
+| **XGBoost (retenu)** | **0,790** | 0,727 | 0,727 |
+
+66 pannes, c'est peu : le score dépend beaucoup des pièces tirées pour le test.
+
+Le rapport de soutenance annonçait une PR-AUC de 0,705. Il restait alors 70
+pièces en double. Les retirer change le tirage du jeu de test, ce qui suffit à
+déplacer le score : c'est une mesure plus propre, pas un meilleur modèle.
+
+---
+
 ## Organisation
 
 ```
@@ -73,11 +93,11 @@ mecha/            noyau métier : features, moteurs d'alertes
 api/              service de scoring FastAPI
 dashboards/       les cinq pages Streamlit, une par persona
 notebooks/        le fil du raisonnement, de l'exploration aux alertes
-scripts/          génération des données et pipeline complet
+scripts/          préparation des données et pipeline complet
 configs/          règles et seuils d'alertes, éditables sans toucher au code
 tests/            tests unitaires et d'intégration
 docker/           image multi-stage et composition des trois services
-reports/          les six livrables documentaires
+reports/          rapports de qualité des données
 ```
 
 Trois choix méritent une explication.
@@ -106,8 +126,8 @@ dépôt se reconstruit en une commande.
 pytest -v
 ```
 
-27 tests : construction des features, nettoyage des données, moteurs d'alertes,
-et contrat de l'API. La CI GitHub Actions enchaîne lint, entraînement, tests et
+30 tests : préparation des données, construction des features, nettoyage, moteurs
+d'alertes et contrat de l'API. La CI GitHub Actions enchaîne lint, entraînement, tests et
 build de l'image à chaque push.
 
 Un de ces tests mérite d'être signalé. L'imputation par médiane de groupe
@@ -121,18 +141,22 @@ le test qui le vérifie.
 ## Les données
 
 Le projet s'appuie sur le jeu **AI4I 2020 Predictive Maintenance Dataset**
-(Stephan Matzka, UCI Machine Learning Repository, licence CC BY 4.0), enrichi de
-façon contrôlée pour ressembler à une vraie remontée SCADA : partition entre les
-deux usines avec dérive sur ES-01, valeurs manquantes, doublons, valeurs
-sentinelles et incohérences d'encodage. Un pipeline qui ne tourne que sur des
-données parfaites ne sert à rien.
+(Stephan Matzka, UCI Machine Learning Repository,
+[doi:10.24432/C5HS5C](https://doi.org/10.24432/C5HS5C), licence CC BY 4.0). Ce
+sont des données simulées. Le fichier officiel est dans
+`data/raw/ai4i2020_uci.csv`, sans modification.
 
-Si `data/raw/ai4i2020.csv` est absent, `scripts/generer_donnees.py` régénère un
-jeu équivalent en rejouant le procédé génératif publié avec le dataset, pour que
-le dépôt tourne sans accès réseau. Ce n'est pas le fichier d'origine : les
-valeurs chiffrées ne seront pas exactement les mêmes. Pour reproduire les
-résultats du rapport de soutenance, déposer le CSV original dans `data/raw/`
-avant de lancer le pipeline.
+`scripts/generer_donnees.py` y ajoute huit défauts pour le faire ressembler à une
+vraie remontée SCADA : valeurs manquantes, pièces en double, pics de couple, texte
+dans les colonnes numériques, codes d'erreur, gammes mal saisies, capteur à zéro et
+pannes déclarées à tort. Un pipeline qui ne tourne que sur des données parfaites ne
+sert à rien. La graine est fixe, donc tout le monde obtient le même fichier, et un
+test le vérifie.
+
+La répartition entre les deux usines, les horaires et la dérive d'ES-01 (outils
+plus usés, capteur de couple plus bruité) sont ajoutés ensuite par le notebook 02.
+
+Les versions de `requirements.txt` sont figées, parce qu'elles changent le score.
 
 ---
 
@@ -155,9 +179,9 @@ avant de lancer le pipeline.
 Projet de Mastère Expert en Intelligence Artificielle (EPSI), mené en binôme
 avec Romaric Tchoffo Sambo, sous le coaching de Tesnim Charrad.
 
-Répartition : Romaric a pris la chaîne data engineering, de l'audit qualité à
-l'entrepôt en étoile en passant par le feature engineering et l'outillage MLOps.
-J'ai pris la chaîne data science et restitution — modélisation prédictive,
-système d'alertes, API, dashboard et livrables documentaires.
+Nous avons travaillé ensemble sur toute la chaîne. Nous ne nous sommes réparti les
+sujets que pour le rapport et la soutenance : l'ingénierie des données et
+l'outillage MLOps pour Romaric, la modélisation, les alertes, l'API et le dashboard
+pour moi.
 
 Emmanuel Loïc Anega
