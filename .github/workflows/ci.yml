@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  qualite:
+    name: Lint, tests et build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Installer les dependances
+        run: |
+          pip install -r requirements.txt
+          pip install pytest pytest-cov ruff
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Entrainer le modele
+        # Les tests d'integration de l'API ont besoin d'un modele. Le pipeline
+        # regenere les donnees si le CSV source n'est pas versionne.
+        run: python scripts/pipeline.py
+
+      - name: Tests
+        run: pytest -v --cov=mecha --cov=api --cov-report=term-missing
+
+      - name: Build de l'image
+        run: docker build -f docker/Dockerfile -t mecha:ci .

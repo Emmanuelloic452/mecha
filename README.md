@@ -1,0 +1,163 @@
+# MECHA — maintenance prédictive et pilotage industriel
+
+MECHA est un groupe industriel qui usine des pièces mécaniques de précision sur
+machines CNC, réparties entre la France et l'Espagne. Chaque site a son propre
+tableur, sa propre définition du TRS et sa propre façon de constater les pannes :
+une fois qu'elles sont arrivées. La direction voulait savoir si on pouvait
+consolider tout ça et, surtout, voir venir les défaillances au lieu de les subir.
+
+Ce dépôt est la réponse : toute la chaîne, de la donnée capteur brute jusqu'au
+tableau de bord que regarde un responsable de site, avec un modèle prédictif au
+milieu et une API pour que le reste du système d'information puisse s'en servir.
+
+Périmètre : les usines FR-01 (Lyon) et ES-01 (Barcelone), 10 000 pièces.
+
+---
+
+## Démarrer
+
+```bash
+pip install -r requirements.txt
+python scripts/pipeline.py          # ~30 s : reconstruit tout
+streamlit run dashboards/Vue_Groupe.py
+```
+
+Le dashboard est sur http://localhost:8501.
+
+L'API de scoring, séparément :
+
+```bash
+uvicorn api.main:app --port 8000    # doc interactive : http://localhost:8000/docs
+```
+
+Ou les trois services d'un coup :
+
+```bash
+docker compose -f docker/docker-compose.yml up --build
+```
+
+`make` seul liste les autres commandes.
+
+---
+
+## Ce qu'il y a dedans
+
+**La chaîne de données** suit une architecture en médaille. Le bronze garde la
+donnée brute telle qu'elle arrive, pour pouvoir rejouer le pipeline sans
+retourner à la source. Le silver est nettoyé et validé par schéma. Le gold est
+agrégé en modèle en étoile sous DuckDB, avec les KPI précalculés que le
+dashboard consomme.
+
+**Le modèle** est une classification binaire sur un problème très déséquilibré :
+3,4 % de pannes. Un modèle qui ne prédit jamais rien atteindrait 96,6 %
+d'exactitude tout en étant parfaitement inutile, donc la métrique retenue est la
+PR-AUC et non l'exactitude. Trois familles comparées, de la régression
+logistique au gradient boosting, avec suivi MLflow de chaque run.
+
+**Le système d'alertes** a trois moteurs plutôt qu'un. Les seuils métier
+attrapent ce que les équipes savent déjà reconnaître et savent expliquer à un
+opérateur. Le z-score attrape ce que personne n'avait anticipé. Le modèle
+attrape ce qu'aucun capteur isolé ne montre. Chaque alerte dit de quel moteur
+elle vient, parce qu'une alerte dont on ignore l'origine finit ignorée.
+
+**L'API** expose le modèle en REST. C'est le point par lequel une GMAO ou un ERP
+appelle le scoring en fin de cycle et récupère, pour chaque pièce, une
+probabilité et une priorité. Sans ça, le modèle reste dans un notebook.
+
+---
+
+## Organisation
+
+```
+mecha/            noyau métier : features, moteurs d'alertes
+api/              service de scoring FastAPI
+dashboards/       les cinq pages Streamlit, une par persona
+notebooks/        le fil du raisonnement, de l'exploration aux alertes
+scripts/          génération des données et pipeline complet
+configs/          règles et seuils d'alertes, éditables sans toucher au code
+tests/            tests unitaires et d'intégration
+docker/           image multi-stage et composition des trois services
+reports/          les six livrables documentaires
+```
+
+Trois choix méritent une explication.
+
+**Les features sont dans `mecha/features.py`, pas dans le notebook.**
+L'entraînement et l'API appellent exactement la même fonction. C'est la seule
+façon d'être sûr que la pièce scorée en production est préparée comme celles qui
+ont servi à apprendre. Dupliquer cette logique, c'est créer un écart qui ne se
+voit pas avant le jour où il coûte cher.
+
+**Les seuils sont dans `configs/regles_alertes.yaml`, pas dans le code.**
+Ils bougent après chaque campagne de calibrage avec la maintenance. Le
+responsable maintenance doit pouvoir les changer sans ouvrir Python, et le
+notebook comme l'API lisent le même fichier.
+
+**Le pipeline exécute les notebooks, il ne les réécrit pas.** Les notebooks sont
+le fil narratif du projet, c'est là qu'on voit les essais et les arbitrages.
+`scripts/pipeline.py` les lance dans l'ordre. Une seule source de vérité, et le
+dépôt se reconstruit en une commande.
+
+---
+
+## Tests
+
+```bash
+pytest -v
+```
+
+27 tests : construction des features, nettoyage des données, moteurs d'alertes,
+et contrat de l'API. La CI GitHub Actions enchaîne lint, entraînement, tests et
+build de l'image à chaque push.
+
+Un de ces tests mérite d'être signalé. L'imputation par médiane de groupe
+(usine × gamme) laisse des valeurs manquantes quand un groupe ne contient aucune
+valeur. Sur 10 000 lignes réparties entre deux usines, ça n'arrive jamais. Sur un
+site qui démarre ou une gamme rare, si. D'où le repli sur la médiane globale, et
+le test qui le vérifie.
+
+---
+
+## Les données
+
+Le projet s'appuie sur le jeu **AI4I 2020 Predictive Maintenance Dataset**
+(Stephan Matzka, UCI Machine Learning Repository, licence CC BY 4.0), enrichi de
+façon contrôlée pour ressembler à une vraie remontée SCADA : partition entre les
+deux usines avec dérive sur ES-01, valeurs manquantes, doublons, valeurs
+sentinelles et incohérences d'encodage. Un pipeline qui ne tourne que sur des
+données parfaites ne sert à rien.
+
+Si `data/raw/ai4i2020.csv` est absent, `scripts/generer_donnees.py` régénère un
+jeu équivalent en rejouant le procédé génératif publié avec le dataset, pour que
+le dépôt tourne sans accès réseau. Ce n'est pas le fichier d'origine : les
+valeurs chiffrées ne seront pas exactement les mêmes. Pour reproduire les
+résultats du rapport de soutenance, déposer le CSV original dans `data/raw/`
+avant de lancer le pipeline.
+
+---
+
+## Limites assumées
+
+- L'ingestion est en batch. Le temps réel (OPC-UA, MQTT) reste à concevoir.
+- Le périmètre est de deux usines. Généraliser demandera de vérifier l'absence
+  de dérive entre sites.
+- Le monitoring de dérive du modèle en production n'est pas implémenté. C'est la
+  première chose à ajouter avant une vraie mise en service.
+- L'authentification et le chiffrement au repos relèvent de l'infrastructure
+  cible, pas du PoC.
+- L'intégration ERP/GMAO est conçue et documentée, exposée via l'API, mais pas
+  développée dans un progiciel.
+
+---
+
+## À propos
+
+Projet de Mastère Expert en Intelligence Artificielle (EPSI), mené en binôme
+avec Romaric Tchoffo Sambo, sous le coaching de Tesnim Charrad.
+
+Répartition : Romaric a pris la chaîne data engineering, de l'audit qualité à
+l'entrepôt en étoile en passant par le feature engineering et l'outillage MLOps.
+J'ai pris la chaîne data science et restitution — modélisation prédictive,
+système d'alertes, API, dashboard et livrables documentaires.
+
+Emmanuel Loïc Anega

@@ -1,0 +1,56 @@
+# Regles d'alertes MECHA
+#
+# Ce fichier est lu au demarrage par l'API et par le dashboard. Il est pense
+# pour etre modifie par le responsable maintenance sans toucher au code : les
+# seuils bougent apres chaque campagne de calibrage, le code non.
+
+version: 1
+rafraichissement_minutes: 15
+
+# Les trois paliers de priorite, tels que valides avec la maintenance.
+# L'echelle suit ITIL : ce qui arrete la ligne passe devant.
+priorites:
+  P1:
+    libelle: critique
+    delai: immediat
+  P2:
+    libelle: majeur
+    delai: sous 24 h
+  P3:
+    libelle: mineur
+    delai: a surveiller
+
+# Moteur 1 : seuils metier. Deterministes, explicables a un operateur.
+seuils_metier:
+  tool_wear_max_min: 200
+  temp_process_max_k: 312
+  rebut_horaire_pct: 5.0
+  derive_cycle_pct: 15
+  torque_max_nm: 65
+
+# Moteur 2 : ecart statistique a la distribution historique.
+statistique:
+  zscore_abs_max: 3.0
+
+# Moteur 3 : score du modele. Deux paliers, pour separer ce qui demande une
+# intervention de ce qui demande une surveillance.
+modele:
+  seuil_p1: 0.60
+  seuil_p2: 0.30
+
+# Code d'alerte -> priorite. Toute alerte non listee retombe en P3.
+codes:
+  derive_qualite_majeure: P1
+  machine_arret: P1
+  ml_risque_critique: P1
+  rebut_eleve: P2
+  derive_cycle: P2
+  ml_risque_eleve: P2
+  tool_wear_eleve: P3
+  temp_process_max: P3
+  anomalie_couple: P3
+
+notifications:
+  canaux: [dashboard, parquet]
+  # Le mail et le webhook GMAO sont concus mais hors perimetre du PoC.
+  # Voir le rapport de soutenance, section 8.4.

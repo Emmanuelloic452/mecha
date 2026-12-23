@@ -1,0 +1,43 @@
+# Lance la solution complete : scoring, restitution et suivi des modeles.
+#
+#   docker compose -f docker/docker-compose.yml up --build
+#
+# Les trois services sont independants : une panne de l'API ne fait pas
+# tomber le dashboard, qui lit l'entrepot directement.
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: mecha-api
+    ports: ["8000:8000"]
+    volumes:
+      - ../data:/app/data:ro
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: mecha-dashboard
+    command: >
+      streamlit run dashboards/Vue_Groupe.py
+      --server.port=8501 --server.address=0.0.0.0 --server.headless=true
+    ports: ["8501:8501"]
+    volumes:
+      - ../data:/app/data:ro
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  mlflow:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: mecha-mlflow
+    command: mlflow ui --host 0.0.0.0 --port 5000 --backend-store-uri file:/app/mlruns
+    ports: ["5000:5000"]
+    volumes:
+      - ../mlruns:/app/mlruns
+    restart: unless-stopped

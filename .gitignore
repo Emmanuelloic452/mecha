@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# Les donnees et le modele se regenerent : python scripts/pipeline.py
+data/bronze/*.parquet
+data/silver/*.parquet
+data/gold/
+mlruns/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+.ipynb_checkpoints/
+.DS_Store

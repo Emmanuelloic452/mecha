@@ -1,0 +1,18 @@
+{
+  "avant": {
+    "n_rows": 4109,
+    "n_cols": 17,
+    "duplicates_full": 0,
+    "missing_total": 0,
+    "missing_per_col": {},
+    "completeness_pct": 100.0
+  },
+  "apres": {
+    "n_rows": 4109,
+    "n_cols": 17,
+    "duplicates_full": 0,
+    "missing_total": 0,
+    "missing_per_col": {},
+    "completeness_pct": 100.0
+  }
+}
