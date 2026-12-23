@@ -52,3 +52,11 @@ def test_batch_vide_rejete(client):
 def test_usure_elevee_leve_une_alerte(client, piece_valide):
     corps = client.post("/predict", json={**piece_valide, "tool_wear_min": 230}).json()
     assert any(a["code"] == "tool_wear_eleve" for a in corps["alertes"])
+
+
+def test_couple_trop_bas_vu_par_le_seul_zscore(client, piece_valide):
+    """A 5 Nm, aucun seuil ne reagit : seul le z-score voit l'anomalie."""
+    piece = {**piece_valide, "tool_wear_min": 50, "torque_nm": 5}
+    moteurs = {a["moteur"] for a in client.post("/predict", json=piece).json()["alertes"]}
+    assert "statistique" in moteurs
+    assert "seuils" not in moteurs

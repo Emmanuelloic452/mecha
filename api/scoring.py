@@ -68,3 +68,10 @@ def mesures_pour_alertes(piece: dict[str, Any]) -> dict[str, float]:
         "process_temperature_k": piece["process_temperature_k"],
         "torque_nm": piece["torque_nm"],
     }
+
+
+def zscores(piece: dict[str, Any]) -> dict[str, float]:
+    """Ecart du couple a son historique, en nombre d'ecarts-types."""
+    historique = charger()[1]["couple_historique"]
+    ecart = piece["torque_nm"] - historique["moyenne"]
+    return {"Couple": ecart / historique["ecart_type"]}

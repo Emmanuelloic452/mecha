@@ -51,6 +51,7 @@ def _predire(pieces: list[dict]) -> list[Prediction]:
         alertes = evaluer(
             scoring.mesures_pour_alertes(piece),
             probabilite,
+            zscores=scoring.zscores(piece),
             regles=regles,
             usine=piece["usine"],
         )
