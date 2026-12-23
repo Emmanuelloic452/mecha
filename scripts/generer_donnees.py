@@ -1,10 +1,10 @@
 """
-Construit le jeu source du projet : le fichier officiel AI4I 2020, sali.
+Recree le jeu source du projet : le fichier officiel AI4I 2020, sali.
 
 Le fichier officiel (data/raw/ai4i2020_uci.csv, Stephan Matzka, UCI ML
 Repository, CC BY 4.0) est trop propre pour ressembler a une remontee SCADA.
-On y injecte donc huit defauts realistes. La graine est fixe : le resultat est
-le meme a chaque execution et sur chaque poste.
+On y injecte donc huit defauts realistes. La graine est fixe : le fichier
+obtenu est celui de la soutenance, a l'octet pres (tests/test_donnees.py).
 
 L'ordre des tirages compte. En deplacer un seul donnerait un autre fichier,
 donc d'autres scores.
@@ -29,11 +29,12 @@ PROCESS = "Process temperature [K]"
 VITESSE = "Rotational speed [rpm]"
 COUPLE = "Torque [Nm]"
 USURE = "Tool wear [min]"
+CAPTEURS = [AIR, PROCESS, VITESSE, COUPLE, USURE]
 
 TEXTES = ["N/A", "null", "-", "NaN", "#ERROR", ""]
 ENCODAGES = {
-    "L": ["l", " L", "L ", " l"],
-    "M": ["m", " M", "M ", " m"],
+    "L": ["l", " L", "L ", " l "],
+    "M": ["m", " M", "M ", " m "],
     "H": ["h", " H", "H "],
 }
 
@@ -41,11 +42,11 @@ ENCODAGES = {
 def salir(propre: pd.DataFrame) -> pd.DataFrame:
     """Ajoute les huit defauts, dans l'ordre."""
     rng = np.random.default_rng(GRAINE)
-    # Couple et usure passent en "object" : ils vont recevoir du texte.
-    df = propre.astype({VITESSE: float, COUPLE: object, USURE: object})
+    # En "object", chaque case garde son type : entier, decimal, texte ou vide.
+    df = propre.astype(dict.fromkeys(CAPTEURS, object))
 
     # 1. Capteur muet : 250 mesures manquantes par capteur.
-    for capteur in [AIR, PROCESS, VITESSE, COUPLE, USURE]:
+    for capteur in CAPTEURS:
         df.loc[rng.choice(len(df), 250, replace=False), capteur] = np.nan
 
     # 2. Retransmission reseau : 70 pieces remontees deux fois.
@@ -66,7 +67,7 @@ def salir(propre: pd.DataFrame) -> pd.DataFrame:
         df.loc[lignes, capteur] = rng.choice(TEXTES, 30)
 
     # 5. Codes d'erreur renvoyes par les capteurs.
-    df.loc[tirer(20), AIR] = -1
+    df.loc[tirer(20), AIR] = -1.0
     df.loc[tirer(20), PROCESS] = 999.9
 
     # 6. Saisie manuelle de la gamme : casse et espaces.
@@ -74,7 +75,7 @@ def salir(propre: pd.DataFrame) -> pd.DataFrame:
         df.loc[ligne, "Type"] = rng.choice(ENCODAGES[df.loc[ligne, "Type"]])
 
     # 7. Capteur de couple hors service : il renvoie zero.
-    df.loc[tirer(30), COUPLE] = 0
+    df.loc[tirer(30), COUPLE] = 0.0
 
     # 8. Erreur de saisie : panne declaree sans mode de defaillance.
     df.loc[tirer(15), "Machine failure"] = 1
@@ -82,10 +83,11 @@ def salir(propre: pd.DataFrame) -> pd.DataFrame:
     return df.sample(frac=1, random_state=GRAINE)
 
 
-def main() -> None:
+def main(sortie: Path = BRUT) -> None:
     df = salir(pd.read_csv(OFFICIEL, encoding="utf-8-sig"))
-    df.to_csv(BRUT, index=False)
-    print(f"{OFFICIEL.name} + 8 defauts -> {BRUT.name} ({len(df)} lignes)")
+    # Fin de ligne imposee : Windows ecrirait sinon un fichier different.
+    df.to_csv(sortie, index=False, lineterminator="\n")
+    print(f"{OFFICIEL.name} + 8 defauts -> {sortie.name} ({len(df)} lignes)")
 
 
 if __name__ == "__main__":

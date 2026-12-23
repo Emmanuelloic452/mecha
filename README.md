@@ -126,7 +126,7 @@ dépôt se reconstruit en une commande.
 pytest -v
 ```
 
-30 tests : préparation des données, construction des features, nettoyage, moteurs
+31 tests : préparation des données, construction des features, nettoyage, moteurs
 d'alertes et contrat de l'API. La CI GitHub Actions enchaîne lint, entraînement, tests et
 build de l'image à chaque push.
 
@@ -150,8 +150,11 @@ sont des données simulées. Le fichier officiel est dans
 vraie remontée SCADA : valeurs manquantes, pièces en double, pics de couple, texte
 dans les colonnes numériques, codes d'erreur, gammes mal saisies, capteur à zéro et
 pannes déclarées à tort. Un pipeline qui ne tourne que sur des données parfaites ne
-sert à rien. La graine est fixe, donc tout le monde obtient le même fichier, et un
-test le vérifie.
+sert à rien.
+
+Le fichier sali d'origine n'avait pas été archivé. Le script le recrée à l'octet
+près : son empreinte MD5 est celle que DVC avait enregistrée pendant le projet
+(`3e6b160c59373af47c5dbf9f5b7c9cdd`), et un test le vérifie.
 
 La répartition entre les deux usines, les horaires et la dérive d'ES-01 (outils
 plus usés, capteur de couple plus bruité) sont ajoutés ensuite par le notebook 02.
