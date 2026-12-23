@@ -1,14 +1,20 @@
 {
   "avant": {
-    "n_rows": 4109,
+    "n_rows": 4141,
     "n_cols": 17,
     "duplicates_full": 0,
-    "missing_total": 0,
-    "missing_per_col": {},
-    "completeness_pct": 100.0
+    "missing_total": 531,
+    "missing_per_col": {
+      "Air temperature [K]": 109,
+      "Process temperature [K]": 89,
+      "Rotational speed [rpm]": 95,
+      "Torque [Nm]": 119,
+      "Tool wear [min]": 119
+    },
+    "completeness_pct": 99.246
   },
   "apres": {
-    "n_rows": 4109,
+    "n_rows": 4113,
     "n_cols": 17,
     "duplicates_full": 0,
     "missing_total": 0,
