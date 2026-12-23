@@ -1,15 +1,13 @@
 """
-Fournit le jeu de donnees source du projet.
+Construit le jeu source du projet : le fichier officiel AI4I 2020, sali.
 
-Le PoC s'appuie sur AI4I 2020 Predictive Maintenance Dataset (Stephan Matzka,
-UCI ML Repository, CC BY 4.0). Si data/raw/ai4i2020.csv est present, il est
-utilise tel quel. Sinon, ce script regenere un jeu equivalent en rejouant le
-procede generatif publie avec le dataset, de sorte que le depot tourne meme
-sans acces reseau.
+Le fichier officiel (data/raw/ai4i2020_uci.csv, Stephan Matzka, UCI ML
+Repository, CC BY 4.0) est trop propre pour ressembler a une remontee SCADA.
+On y injecte donc huit defauts realistes. La graine est fixe : le resultat est
+le meme a chaque execution et sur chaque poste.
 
-Un jeu regenere n'est pas le jeu d'origine : les valeurs chiffrees du rapport
-de soutenance ne se retrouvent qu'avec le CSV original. Le script le dit
-explicitement a l'execution.
+L'ordre des tirages compte. En deplacer un seul donnerait un autre fichier,
+donc d'autres scores.
 
 Usage :
     python scripts/generer_donnees.py
@@ -22,106 +20,72 @@ import numpy as np
 import pandas as pd
 
 RACINE = Path(__file__).resolve().parents[1]
+OFFICIEL = RACINE / "data" / "raw" / "ai4i2020_uci.csv"
 BRUT = RACINE / "data" / "raw" / "ai4i2020.csv"
 
-N = 10_000
 GRAINE = 42
-PUISSANCE_NOMINALE_W = 6067
-USURE_PAR_TYPE = {"L": 2, "M": 3, "H": 5}
-SEUIL_OSF = {"L": 11_000, "M": 12_000, "H": 13_000}
+AIR = "Air temperature [K]"
+PROCESS = "Process temperature [K]"
+VITESSE = "Rotational speed [rpm]"
+COUPLE = "Torque [Nm]"
+USURE = "Tool wear [min]"
+
+TEXTES = ["N/A", "null", "-", "NaN", "#ERROR", ""]
+ENCODAGES = {
+    "L": ["l", " L", "L ", " l"],
+    "M": ["m", " M", "M ", " m"],
+    "H": ["h", " H", "H "],
+}
 
 
-def generer(n: int = N, graine: int = GRAINE) -> pd.DataFrame:
-    rng = np.random.default_rng(graine)
+def salir(propre: pd.DataFrame) -> pd.DataFrame:
+    """Ajoute les huit defauts, dans l'ordre."""
+    rng = np.random.default_rng(GRAINE)
+    # Couple et usure passent en "object" : ils vont recevoir du texte.
+    df = propre.astype({VITESSE: float, COUPLE: object, USURE: object})
 
-    types = rng.choice(["L", "M", "H"], size=n, p=[0.5, 0.3, 0.2])
+    # 1. Capteur muet : 250 mesures manquantes par capteur.
+    for capteur in [AIR, PROCESS, VITESSE, COUPLE, USURE]:
+        df.loc[rng.choice(len(df), 250, replace=False), capteur] = np.nan
 
-    # Temperature air : marche aleatoire normalisee a 2 K d'ecart-type.
-    marche = np.cumsum(rng.normal(0, 1, n))
-    air = 300.0 + 2.0 * (marche - marche.mean()) / marche.std()
-    # Temperature process : 10 K au-dessus, bruit de 1 K.
-    process = air + 10.0 + rng.normal(0, 1, n)
+    # 2. Retransmission reseau : 70 pieces remontees deux fois.
+    doublons = df.iloc[rng.choice(len(df), 70, replace=False)]
+    df = pd.concat([df, doublons], ignore_index=True)
 
-    vitesse = np.clip(rng.normal(1538, 150, n), 1168, 2886)
-    # Couple deduit d'une puissance mecanique quasi constante : couple et
-    # vitesse sont inversement lies, comme sur le parc reel.
-    couple = np.clip(PUISSANCE_NOMINALE_W * 60 / (2 * np.pi) / vitesse
-                     + rng.normal(0, 7, n), 3.8, None)
+    def tirer(nombre: int) -> np.ndarray:
+        return rng.choice(len(df), nombre, replace=False)
 
-    # Usure outil : cumul par piece selon la gamme. L'outil est change quand
-    # il atteint sa limite ; c'est a cet instant precis, et seulement la,
-    # qu'une defaillance d'usure peut survenir.
-    usure = np.empty(n)
-    remplacement = np.zeros(n, dtype=bool)
-    courante = 0.0
-    limite = rng.integers(200, 241)
-    for i, t in enumerate(types):
-        courante += USURE_PAR_TYPE[t]
-        usure[i] = courante
-        if courante >= limite:
-            remplacement[i] = True
-            courante = 0.0
-            limite = rng.integers(200, 241)
+    # 3. Pic electrique : couple multiplie par 8 a 12, vitesse saturee.
+    lignes = tirer(20)
+    df.loc[lignes, COUPLE] *= rng.uniform(8, 12, 20)
+    df.loc[tirer(20), VITESSE] = 99999
 
-    df = pd.DataFrame({
-        "UDI": np.arange(1, n + 1),
-        "Product ID": [f"{t}{47_180 + i}" for i, t in enumerate(types)],
-        "Type": types,
-        "Air temperature [K]": air.round(1),
-        "Process temperature [K]": process.round(1),
-        "Rotational speed [rpm]": vitesse.round().astype(int),
-        "Torque [Nm]": couple.round(1),
-        "Tool wear [min]": usure.astype(int),
-    })
+    # 4. Mauvais parsing SCADA : du texte dans une colonne numerique.
+    for capteur in [COUPLE, USURE]:
+        lignes = tirer(30)
+        df.loc[lignes, capteur] = rng.choice(TEXTES, 30)
 
-    # Les cinq modes de defaillance, selon les regles publiees du dataset.
+    # 5. Codes d'erreur renvoyes par les capteurs.
+    df.loc[tirer(20), AIR] = -1
+    df.loc[tirer(20), PROCESS] = 999.9
 
-    # TWF : l'outil arrive en fin de vie. Il est le plus souvent change a
-    # temps ; sinon il lache.
-    df["TWF"] = (remplacement & (rng.random(n) < 0.35)).astype(int)
+    # 6. Saisie manuelle de la gamme : casse et espaces.
+    for ligne in tirer(50):
+        df.loc[ligne, "Type"] = rng.choice(ENCODAGES[df.loc[ligne, "Type"]])
 
-    df["HDF"] = (
-        ((df["Process temperature [K]"] - df["Air temperature [K]"]) < 8.6)
-        & (df["Rotational speed [rpm]"] < 1380)
-    ).astype(int)
+    # 7. Capteur de couple hors service : il renvoie zero.
+    df.loc[tirer(30), COUPLE] = 0
 
-    puissance = df["Torque [Nm]"] * df["Rotational speed [rpm]"] * 2 * np.pi / 60
-    df["PWF"] = ((puissance < 3500) | (puissance > 9000)).astype(int)
+    # 8. Erreur de saisie : panne declaree sans mode de defaillance.
+    df.loc[tirer(15), "Machine failure"] = 1
 
-    limite_osf = df["Type"].map(SEUIL_OSF)
-    df["OSF"] = ((df["Tool wear [min]"] * df["Torque [Nm]"]) > limite_osf).astype(int)
-
-    df["RNF"] = (rng.random(n) < 0.002).astype(int)
-
-    df["Machine failure"] = df[["TWF", "HDF", "PWF", "OSF", "RNF"]].max(axis=1)
-
-    return df[[
-        "UDI", "Product ID", "Type",
-        "Air temperature [K]", "Process temperature [K]",
-        "Rotational speed [rpm]", "Torque [Nm]", "Tool wear [min]",
-        "Machine failure", "TWF", "HDF", "PWF", "OSF", "RNF",
-    ]]
-
-
-def obtenir() -> tuple[pd.DataFrame, str]:
-    """Retourne le jeu source et son origine."""
-    if BRUT.exists():
-        return pd.read_csv(BRUT), "original"
-    return generer(), "regenere"
+    return df.sample(frac=1, random_state=GRAINE)
 
 
 def main() -> None:
-    BRUT.parent.mkdir(parents=True, exist_ok=True)
-    if BRUT.exists():
-        df = pd.read_csv(BRUT)
-        print(f"Jeu original deja present : {BRUT} ({len(df)} lignes)")
-        return
-    df = generer()
+    df = salir(pd.read_csv(OFFICIEL, encoding="utf-8-sig"))
     df.to_csv(BRUT, index=False)
-    print(f"Jeu regenere ecrit dans {BRUT}")
-    print(f"  {len(df)} lignes, taux de panne {df['Machine failure'].mean():.2%}")
-    print("  Attention : jeu regenere, pas le fichier AI4I d'origine.")
-    print("  Les chiffres du rapport de soutenance supposent le CSV original.")
+    print(f"{OFFICIEL.name} + 8 defauts -> {BRUT.name} ({len(df)} lignes)")
 
 
 if __name__ == "__main__":
