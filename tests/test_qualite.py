@@ -1,6 +1,9 @@
 """Tests sur la qualite des donnees (plan de test, U-01 a U-04)."""
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
+import pytest
 
 
 def _nettoyer(df: pd.DataFrame) -> pd.DataFrame:
@@ -57,3 +60,18 @@ def test_u04_completude_post_nettoyage(echantillon):
 def test_u03_coherence_des_temperatures(echantillon):
     """La temperature process est toujours au-dessus de la temperature air."""
     assert (echantillon["Process temperature [K]"] > echantillon["Air temperature [K]"]).all()
+
+
+SILVER = Path(__file__).resolve().parents[1] / "data" / "silver"
+
+
+@pytest.mark.skipif(not list(SILVER.glob("*.parquet")),
+                    reason="silver absent : lancer python scripts/pipeline.py")
+def test_une_piece_une_ligne_dans_le_silver():
+    """
+    Une piece en double peut tomber a la fois dans l'entrainement et le test.
+    Ici on verifie la vraie sortie du pipeline, pas une copie du nettoyage.
+    """
+    silver = pd.concat([pd.read_parquet(f) for f in SILVER.glob("*.parquet")])
+    assert len(silver) == 10_000
+    assert silver["UDI"].is_unique
